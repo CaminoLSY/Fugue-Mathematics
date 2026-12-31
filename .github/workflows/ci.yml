@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: leanprover/lean-action@7a11232ed62ab94aa303df7ff411305f4e40e544
+        with:
+          auto-config: "false"
+          build: "true"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "true"
+          axiom-audit: "true"
+          axiom-audit-allow: "propext,Classical.choice,Quot.sound"
+          axiom-audit-root: "Fugue"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install pytest==9.1.1
+      - name: Run formal library and axiom surface tests
+        run: python -m pytest -q tests/test_formal_library.py
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+      - name: Install tooling
+        run: python -m pip install ruff==0.16.4 pytest==9.1.1
+      - name: Lint
+        run: ruff check .
+      - name: Test exact stream verifier and source invariants
+        run: python -m pytest -q tests/
+      - name: Run calibration CLI smoke test
+        run: |
+          python python/exact_stream_validation.py > calibration.json
+          python -c "import json; d=json.load(open('calibration.json')); assert d['dimension_1_search']['valid_candidates']==0 and d['dimension_2_search']['valid_candidates']==96 and d['dimension_2_search']['checked_candidates']==59049, d"
